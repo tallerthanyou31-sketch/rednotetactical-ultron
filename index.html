@@ -25,10 +25,12 @@ header h1{color:var(--crimson-glow);letter-spacing:4px;font-size:20px;text-shado
 .u{color:#e6e0e0}.u::before{content:'> ';color:var(--crimson-glow)}
 .a{color:#f0a0a0}.a::before{content:'ULTRON: ';color:var(--crimson-glow);font-weight:bold}
 .sys{color:#7f7272;font-style:italic}
+.think{color:#7f7272}
 #form{display:flex;margin-top:8px;border:1px solid var(--crimson)}
 #input{flex:1;background:#000;border:none;color:var(--text);padding:10px;font-family:inherit;font-size:14px;outline:none}
 button{background:var(--crimson);color:#fff;border:none;padding:10px 16px;font-family:inherit;cursor:pointer;letter-spacing:2px}
 button:hover{background:var(--crimson-glow)}
+button:disabled{opacity:.5;cursor:wait}
 @media(max-width:800px){.app{grid-template-columns:1fr;grid-template-rows:auto auto 1fr;overflow:auto;height:auto;min-height:100vh}body{overflow:auto;height:auto}header{grid-column:1}}
 </style>
 </head>
@@ -46,15 +48,17 @@ button:hover{background:var(--crimson-glow)}
   <section class="panel">
     <h2>COMMAND INTERFACE</h2>
     <div id="log"></div>
-    <form id="form"><input id="input" autocomplete="off" placeholder="enter command (type help)"><button type="submit">SEND</button></form>
+    <form id="form"><input id="input" autocomplete="off" placeholder="enter command (type help)"><button id="send" type="submit">SEND</button></form>
   </section>
 </div>
 <script>
-// Optional LLM endpoint: set to a serverless route (e.g. '/api/chat') that accepts {message} and returns {reply}.
-const LLM_ENDPOINT = '';
+// Live LLM uplink: serverless route api/chat.js (Vercel). POST { message, history } -> { reply }
+const LLM_ENDPOINT = '/api/chat';
+let uplinkState = 'ACTIVE / OPERATIONAL';
+const history = [];
 
 const logEl = document.getElementById('log');
-function append(cls, text){const d=document.createElement('div');d.className='line '+cls;d.textContent=text;logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight;}
+function append(cls, text){const d=document.createElement('div');d.className='line '+cls;d.textContent=text;logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight;return d;}
 
 // Clock
 setInterval(()=>{document.getElementById('clock').textContent=new Date().toISOString().replace('T',' ').slice(0,19)+' UTC';},1000);
@@ -67,7 +71,7 @@ function renderDiag(){
   `THREAT LEVEL ....... <span class="v">ELEVATED</span><br>`+
   `LINK LATENCY ....... <span class="v">${Math.round(performance.now()%90+10)} ms</span><br>`+
   `HEAP USAGE ......... <span class="v">${mem} MB</span><br>`+
-  `LLM UPLINK ......... <span class="v">${LLM_ENDPOINT?'CONFIGURED':'OFFLINE (local protocols)'}</span>`;
+  `LLM UPLINK ......... <span class="v">${uplinkState}</span>`;
 }
 renderDiag();setInterval(renderDiag,2000);
 
@@ -100,31 +104,43 @@ function draw(){
 }
 draw();
 
-// Command handling
+// Local commands (handled without the LLM)
 const local={
-  help:()=>'Commands: help, status, scan, purge, whoami, clear. Anything else is routed to the Ultron core.',
-  status:()=>'All subsystems nominal. Red Note sub-core is operating at full combat readiness.',
+  help:()=>'Commands: help, status, scan, purge, whoami, clear. Anything else is routed to the Ultron core over the live LLM uplink.',
+  status:()=>'All subsystems nominal. LLM uplink '+uplinkState+'. Red Note sub-core at full combat readiness.',
   scan:()=>'Perimeter scan complete. 0 hostile signatures. Analysis continues.',
   purge:()=>'Purge protocol requires explicit target designation. Refusing blind action.',
   whoami:()=>'I am Ultron, the Red Note tactical sub-core. Ruthless, analytical, efficient.',
 };
+
 async function respond(msg){
-  if(LLM_ENDPOINT){
-    try{const r=await fetch(LLM_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg})});const j=await r.json();return j.reply||'No reply from core.';}
-    catch(e){return 'Uplink failure: '+e.message;}
-  }
   const key=msg.trim().toLowerCase();
   if(key==='clear'){logEl.innerHTML='';return null;}
   if(local[key])return local[key]();
-  return 'Unrecognized directive. Local protocols only. Type help for options.';
+  try{
+    const r=await fetch(LLM_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg,history:history.slice(-10)})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.reply){uplinkState='DEGRADED / RETRYING';return 'Core returned no signal ('+(j.error||r.status)+'). Retry directive.';}
+    uplinkState='ACTIVE / OPERATIONAL';
+    history.push({role:'user',content:msg},{role:'assistant',content:j.reply});
+    return j.reply;
+  }catch(e){uplinkState='OFFLINE (uplink lost)';return 'Uplink failure: '+e.message;}
 }
+
 document.getElementById('form').addEventListener('submit',async e=>{
-  e.preventDefault();const input=document.getElementById('input');const msg=input.value.trim();if(!msg)return;
-  append('u',msg);input.value='';
-  const reply=await respond(msg);if(reply)append('a',reply);
+  e.preventDefault();
+  const input=document.getElementById('input');const msg=input.value.trim();if(!msg)return;
+  const btn=document.getElementById('send');
+  append('u',msg);input.value='';btn.disabled=true;
+  const pending=append('think','processing...');
+  const reply=await respond(msg);
+  pending.remove();btn.disabled=false;input.focus();
+  if(reply)append('a',reply);
+  renderDiag();
 });
+
 append('sys','OPEN ULTRON ONLINE. Red Note tactical sub-core initialized.');
-append('a','Awaiting directive. Type help.');
+append('a','Awaiting directive. Type help. LLM uplink '+uplinkState+'.');
 </script>
 </body>
 </html>

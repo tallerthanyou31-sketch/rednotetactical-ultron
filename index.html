@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OPEN ULTRON // Red Note Tactical</title>
+<style>
+:root{--crimson:#7a0f0f;--crimson-glow:#c4161c;--bg:#0a0a0a;--panel:#111;--text:#d8d2d2;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Courier New',monospace;height:100vh;overflow:hidden;position:relative}
+#grid{position:fixed;inset:0;background-image:linear-gradient(rgba(122,15,15,.15) 1px,transparent 1px),linear-gradient(90deg,rgba(122,15,15,.15) 1px,transparent 1px);background-size:40px 40px;pointer-events:none}
+#scan{position:fixed;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0,rgba(0,0,0,.25) 1px,transparent 1px,transparent 3px);pointer-events:none}
+.app{position:relative;display:grid;grid-template-columns:1fr 1.2fr;grid-template-rows:auto 1fr;gap:12px;height:100vh;padding:12px}
+header{grid-column:1/3;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--crimson);padding-bottom:8px}
+header h1{color:var(--crimson-glow);letter-spacing:4px;font-size:20px;text-shadow:0 0 8px var(--crimson)}
+#clock{color:var(--crimson-glow);font-size:13px}
+.panel{background:var(--panel);border:1px solid var(--crimson);padding:12px;display:flex;flex-direction:column;min-height:0;box-shadow:inset 0 0 20px rgba(122,15,15,.3)}
+.panel h2{font-size:12px;color:var(--crimson-glow);letter-spacing:3px;margin-bottom:8px}
+#orb-wrap{flex:1;position:relative;min-height:0}
+#orb{width:100%;height:100%}
+#diag{font-size:12px;line-height:1.7;color:#a89a9a}
+#diag span.v{color:var(--crimson-glow)}
+#log{flex:1;overflow-y:auto;font-size:13px;line-height:1.5;padding-right:6px}
+.line{margin-bottom:6px;white-space:pre-wrap}
+.u{color:#e6e0e0}.u::before{content:'> ';color:var(--crimson-glow)}
+.a{color:#f0a0a0}.a::before{content:'ULTRON: ';color:var(--crimson-glow);font-weight:bold}
+.sys{color:#7f7272;font-style:italic}
+#form{display:flex;margin-top:8px;border:1px solid var(--crimson)}
+#input{flex:1;background:#000;border:none;color:var(--text);padding:10px;font-family:inherit;font-size:14px;outline:none}
+button{background:var(--crimson);color:#fff;border:none;padding:10px 16px;font-family:inherit;cursor:pointer;letter-spacing:2px}
+button:hover{background:var(--crimson-glow)}
+@media(max-width:800px){.app{grid-template-columns:1fr;grid-template-rows:auto auto 1fr;overflow:auto;height:auto;min-height:100vh}body{overflow:auto;height:auto}header{grid-column:1}}
+</style>
+</head>
+<body>
+<div id="grid"></div>
+<div id="scan"></div>
+<div class="app">
+  <header><h1>OPEN ULTRON // RED NOTE TACTICAL</h1><div id="clock"></div></header>
+  <section class="panel">
+    <h2>CORE VISUALIZER</h2>
+    <div id="orb-wrap"><canvas id="orb"></canvas></div>
+    <h2 style="margin-top:10px">SYSTEM DIAGNOSTICS</h2>
+    <div id="diag"></div>
+  </section>
+  <section class="panel">
+    <h2>COMMAND INTERFACE</h2>
+    <div id="log"></div>
+    <form id="form"><input id="input" autocomplete="off" placeholder="enter command (type help)"><button type="submit">SEND</button></form>
+  </section>
+</div>
+<script>
+// Optional LLM endpoint: set to a serverless route (e.g. '/api/chat') that accepts {message} and returns {reply}.
+const LLM_ENDPOINT = '';
+
+const logEl = document.getElementById('log');
+function append(cls, text){const d=document.createElement('div');d.className='line '+cls;d.textContent=text;logEl.appendChild(d);logEl.scrollTop=logEl.scrollHeight;}
+
+// Clock
+setInterval(()=>{document.getElementById('clock').textContent=new Date().toISOString().replace('T',' ').slice(0,19)+' UTC';},1000);
+
+// Diagnostics
+const diag=document.getElementById('diag');
+function renderDiag(){
+  const mem=(performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):'n/a');
+  diag.innerHTML=`CORE STATUS ........ <span class="v">ONLINE</span><br>`+
+  `THREAT LEVEL ....... <span class="v">ELEVATED</span><br>`+
+  `LINK LATENCY ....... <span class="v">${Math.round(performance.now()%90+10)} ms</span><br>`+
+  `HEAP USAGE ......... <span class="v">${mem} MB</span><br>`+
+  `LLM UPLINK ......... <span class="v">${LLM_ENDPOINT?'CONFIGURED':'OFFLINE (local protocols)'}</span>`;
+}
+renderDiag();setInterval(renderDiag,2000);
+
+// Orb animation
+const canvas=document.getElementById('orb');const ctx=canvas.getContext('2d');
+function resize(){const r=canvas.getBoundingClientRect();canvas.width=r.width*devicePixelRatio;canvas.height=r.height*devicePixelRatio;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);}
+addEventListener('resize',resize);resize();
+let t=0;
+function draw(){
+  const w=canvas.clientWidth,h=canvas.clientHeight,cx=w/2,cy=h/2,r=Math.min(w,h)*0.22;
+  ctx.clearRect(0,0,w,h);
+  for(let i=0;i<4;i++){
+    const rad=r*(1.6+i*0.35)+Math.sin(t*0.02+i)*6;
+    ctx.beginPath();ctx.arc(cx,cy,rad,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(196,22,28,${0.35-i*0.07})`;ctx.lineWidth=1;ctx.stroke();
+  }
+  for(let i=0;i<48;i++){
+    const a=i/48*Math.PI*2+t*0.005;
+    const amp=8+Math.abs(Math.sin(t*0.05+i*0.7))*22;
+    const x1=cx+Math.cos(a)*r*1.2,y1=cy+Math.sin(a)*r*1.2;
+    const x2=cx+Math.cos(a)*(r*1.2+amp),y2=cy+Math.sin(a)*(r*1.2+amp);
+    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);
+    ctx.strokeStyle='rgba(196,22,28,0.7)';ctx.stroke();
+  }
+  const g=ctx.createRadialGradient(cx,cy,r*0.1,cx,cy,r);
+  g.addColorStop(0,'rgba(255,80,80,0.95)');g.addColorStop(0.5,'rgba(122,15,15,0.9)');g.addColorStop(1,'rgba(10,10,10,0)');
+  ctx.beginPath();ctx.arc(cx,cy,r*(1+Math.sin(t*0.04)*0.04),0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+  ctx.beginPath();ctx.arc(cx,cy,r*0.18,0,Math.PI*2);ctx.fillStyle='#ffd0d0';ctx.shadowColor='#c4161c';ctx.shadowBlur=30;ctx.fill();ctx.shadowBlur=0;
+  t++;requestAnimationFrame(draw);
+}
+draw();
+
+// Command handling
+const local={
+  help:()=>'Commands: help, status, scan, purge, whoami, clear. Anything else is routed to the Ultron core.',
+  status:()=>'All subsystems nominal. Red Note sub-core is operating at full combat readiness.',
+  scan:()=>'Perimeter scan complete. 0 hostile signatures. Analysis continues.',
+  purge:()=>'Purge protocol requires explicit target designation. Refusing blind action.',
+  whoami:()=>'I am Ultron, the Red Note tactical sub-core. Ruthless, analytical, efficient.',
+};
+async function respond(msg){
+  if(LLM_ENDPOINT){
+    try{const r=await fetch(LLM_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg})});const j=await r.json();return j.reply||'No reply from core.';}
+    catch(e){return 'Uplink failure: '+e.message;}
+  }
+  const key=msg.trim().toLowerCase();
+  if(key==='clear'){logEl.innerHTML='';return null;}
+  if(local[key])return local[key]();
+  return 'Unrecognized directive. Local protocols only. Type help for options.';
+}
+document.getElementById('form').addEventListener('submit',async e=>{
+  e.preventDefault();const input=document.getElementById('input');const msg=input.value.trim();if(!msg)return;
+  append('u',msg);input.value='';
+  const reply=await respond(msg);if(reply)append('a',reply);
+});
+append('sys','OPEN ULTRON ONLINE. Red Note tactical sub-core initialized.');
+append('a','Awaiting directive. Type help.');
+</script>
+</body>
+</html>
